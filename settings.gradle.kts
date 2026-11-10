@@ -25,7 +25,7 @@ dependencyResolutionManagement {
 }
 
 // Nombre del proyecto que verás en Android Studio.
-rootProject.name = "Bars"
+rootProject.name = "JugandoEnSantiago"
 
 // Nuestro único módulo: la aplicación.
 include(":app")
