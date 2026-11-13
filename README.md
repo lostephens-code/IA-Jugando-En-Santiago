@@ -12,18 +12,14 @@ App de ejemplo con las 4 barras superiores de **Material 3**:
 Cada botón de acción muestra un mensaje (Toast) con su nombre.
 
 ## Requisitos
-- Android Studio (trae su propio JDK)
+- Android Studio y un JDK 21 disponible para Gradle
 - Android SDK 36 para compilar
 - Dispositivo o emulador con **Android 8.0 Oreo (API 26)** o superior
 
-## Gradle sin Internet
-Gradle viene **dentro del proyecto**:
-- `gradle/wrapper/gradle-8.14.3-bin.zip`: la distribución original.
-- `gradle/dists/`: Gradle ya instalado (descomprimido) y listo para usar.
-
-El archivo `gradle/wrapper/gradle-wrapper.properties` apunta al zip con
-una ruta relativa y usa `distributionBase=PROJECT`, así que Gradle nunca
-se descarga de Internet ni se instala fuera de esta carpeta.
+## Gradle
+El Wrapper descarga Gradle 8.14.3 en el primer uso y lo instala en
+`gradle/dists/` dentro del proyecto. Los usos siguientes reutilizan
+esa instalación. La primera compilación también descarga las dependencias.
 
 Al abrir el proyecto, Android Studio muestra "Importing Gradle Project"
 (sincronización). Es normal: así lee la configuración del proyecto.

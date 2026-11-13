@@ -9,9 +9,7 @@ plugins {
     alias(libs.plugins.android.application) // Es una aplicación Android
     alias(libs.plugins.kotlin.android)      // Escrita en Kotlin
     alias(libs.plugins.kotlin.compose)      // Que usa Jetpack Compose
-    id("com.android.application") //Con ayuda de Gemini
-    id("org.jetbrains.kotlin.android") //Con ayuda de Gemini
-    id("com.google.devtools.ksp") //Con ayuda de Gemini
+    alias(libs.plugins.ksp)
 }
 
 android {
@@ -54,13 +52,7 @@ android {
 }
 
 dependencies {
-
-    val roomVersion = "2.6.1" //Con ayuda de Gemini
-    implementation("androidx.room:room-runtime:$roomVersion") //Con ayuda de Gemini
-    implementation("androidx.room:room-ktx:$roomVersion") //Con ayuda de Gemini
-    ksp("androidx.room:room-compiler:$roomVersion") //Con ayuda de Gemini
-
-    implementation(libs.androidx.androidx.room.gradle.plugin)
+    ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
 
