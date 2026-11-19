@@ -14,7 +14,12 @@ composeBom = "2026.02.01"
 roomCommon = "2.8.5"
 ksp = "2.2.10-2.0.2"
 roomRuntime = "2.8.5"
-roomKtx = "2.8.5"      # "Lista de materiales": alinea versiones de Compose
+roomKtx = "2.8.5"
+cameraCore = "1.6.2"
+cameraCamera2 = "1.6.2"
+cameraLifecycle = "1.6.2"
+cameraView = "1.6.2"
+barcodeScanning = "17.3.0"      # "Lista de materiales": alinea versiones de Compose
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -30,6 +35,11 @@ androidx-room-common = { group = "androidx.room", name = "room-common", version.
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "roomRuntime" }
 androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "roomRuntime" }
 androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "roomKtx" }
+androidx-camera-core = { group = "androidx.camera", name = "camera-core", version.ref = "cameraCore" }
+androidx-camera-camera2 = { group = "androidx.camera", name = "camera-camera2", version.ref = "cameraCamera2" }
+androidx-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "cameraLifecycle" }
+androidx-camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "cameraView" }
+barcode-scanning = { group = "com.google.mlkit", name = "barcode-scanning", version.ref = "barcodeScanning" }
 
 [plugins]
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }

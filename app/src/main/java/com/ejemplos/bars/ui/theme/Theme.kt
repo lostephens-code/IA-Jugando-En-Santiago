@@ -5,35 +5,35 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 
-// =====================================================================
-// Theme.kt
-// ---------------------------------------------------------------------
-// Define el tema Material 3 de la app. Todo lo que se dibuje dentro de
-// BarsTheme { ... } usará estos colores y la tipografía por defecto.
-// =====================================================================
-
-/** Colores para el modo claro. */
+/** Tonos del modo claro, compartidos por formularios, tarjetas y navegación. */
 private val EsquemaClaro = lightColorScheme(
-    primary = Violeta,
-    primaryContainer = VioletaClaro,
-    onPrimaryContainer = VioletaOscuro,
+    primary = AzulSantiago,
+    onPrimary = Blanco,
+    primaryContainer = AzulSuave,
+    onPrimaryContainer = AzulOscuro,
+    secondary = Turquesa,
+    tertiary = Naranja,
+    background = FondoClaro,
+    surface = Blanco,
+    onSurface = AzulOscuro,
 )
 
-/** Colores para el modo oscuro. */
+/** Tonos del modo oscuro para conservar contraste si el teléfono usa ese tema. */
 private val EsquemaOscuro = darkColorScheme(
-    primary = Lavanda,
-    primaryContainer = Violeta,
-    onPrimaryContainer = VioletaClaro,
+    primary = Color(0xFFAAC7FF),
+    onPrimary = AzulOscuro,
+    primaryContainer = Color(0xFF244A83),
+    onPrimaryContainer = Color(0xFFDDEAFF),
+    secondary = Color(0xFF7BD3C7),
+    tertiary = Color(0xFFFFC56C),
+    background = FondoOscuro,
+    surface = Color(0xFF1B2638),
+    onSurface = Color(0xFFE6ECF7),
 )
 
-/**
- * Tema de la aplicación.
- *
- * @param modoOscuro si es true se usan los colores oscuros. Por defecto
- *                   sigue la configuración del teléfono.
- * @param contenido  la interfaz que tendrá este tema aplicado.
- */
+/** Tema principal. Todos los colores de la interfaz salen de la paleta común. */
 @Composable
 fun BarsTheme(
     modoOscuro: Boolean = isSystemInDarkTheme(),

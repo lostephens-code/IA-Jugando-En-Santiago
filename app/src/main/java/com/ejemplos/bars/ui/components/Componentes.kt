@@ -1,133 +1,121 @@
 package com.ejemplos.bars.ui.components
 
-import android.content.Context
-import android.widget.Toast
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.ejemplos.bars.database.Punto
+import com.ejemplos.bars.database.Usuario
 
-// =====================================================================
-// Componentes.kt
-// ---------------------------------------------------------------------
-// Piezas pequeñas que se repiten en las 4 pantallas de ejemplo.
-// Tenerlas en un solo lugar evita copiar y pegar código.
-// =====================================================================
-
-/**
- * Muestra un mensaje corto (Toast) en la parte inferior de la pantalla.
- * Lo usamos para saber qué botón se presionó.
- */
-fun mostrarMensaje(context: Context, texto: String) {
-    Toast.makeText(context, texto, Toast.LENGTH_SHORT).show()
+/** Cabecera reutilizable; el botón de regreso aparece en pantallas secundarias. */
+@Composable
+fun Encabezado(titulo: String, subtitulo: String = "", alVolver: (() -> Unit)? = null) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
+        if (alVolver != null) TextButton(onClick = alVolver) { Text("‹  Volver") }
+        Text(titulo, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        if (subtitulo.isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(subtitulo, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }
 
-/**
- * Un elemento de la lista de ejemplo.
- *
- * @param titulo    texto principal.
- * @param subtitulo texto secundario, más pequeño.
- * @param icono     ícono que aparece a la izquierda.
- */
-data class Elemento(
-    val titulo: String,
-    val subtitulo: String,
-    val icono: ImageVector,
-)
-
-/**
- * Contenido desplazable que se muestra debajo de cada barra.
- *
- * Tiene una tarjeta explicativa al inicio y luego una lista de elementos.
- * La lista es larga a propósito: al desplazarla se puede ver cómo
- * reacciona la barra superior (cambia de color, se encoge, se oculta...).
- *
- * @param paddingInterno espacio que entrega el Scaffold para no quedar
- *                       tapados por la barra superior.
- * @param color          color principal de la pantalla.
- * @param explicacion    texto que explica la barra de esta pantalla.
- * @param elementos      elementos que se muestran en la lista.
- */
+/** Tarjeta con espaciado y color comunes que se puede reutilizar en cualquier pantalla. */
 @Composable
-fun ContenidoDeEjemplo(
-    paddingInterno: PaddingValues,
-    color: Color,
-    explicacion: String,
-    elementos: List<Elemento>,
+fun Tarjeta(
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.surface,
+    alTocar: (() -> Unit)? = null,
+    contenido: @Composable () -> Unit,
 ) {
-    // Necesitamos el "context" para poder mostrar un Toast.
-    val context = LocalContext.current
-
-    // LazyColumn = lista eficiente: solo dibuja lo que se ve en pantalla.
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = paddingInterno,
-    ) {
-        // 1) Tarjeta que explica qué barra estamos viendo.
-        item {
-            TarjetaExplicativa(color = color, explicacion = explicacion)
+    val colores = CardDefaults.cardColors(containerColor = color)
+    if (alTocar == null) {
+        Card(modifier = modifier.fillMaxWidth(), colors = colores) {
+            ContenidoTarjeta(contenido)
         }
-
-        // 2) Un ListItem por cada elemento de la lista.
-        items(elementos) { elemento ->
-            ListItem(
-                headlineContent = { Text(elemento.titulo, fontWeight = FontWeight.SemiBold) },
-                supportingContent = { Text(elemento.subtitulo) },
-                leadingContent = { Icon(elemento.icono, contentDescription = null, tint = color) },
-                trailingContent = {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                },
-                modifier = Modifier.clickable {
-                    mostrarMensaje(context, "Elegiste: ${elemento.titulo}")
-                },
-            )
+    } else {
+        Card(modifier = modifier.fillMaxWidth(), onClick = alTocar, colors = colores) {
+            ContenidoTarjeta(contenido)
         }
     }
 }
 
-/**
- * Tarjeta de color suave con el texto que explica la barra.
- */
 @Composable
-private fun TarjetaExplicativa(color: Color, explicacion: String) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(16.dp),
-        // copy(alpha = 0.12f) crea una versión casi transparente del color.
-        colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.12f)),
+private fun ContenidoTarjeta(contenido: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { contenido() }
+}
+
+/** Muestra un mensaje de validación o resultado con énfasis visual. */
+@Composable
+fun MensajeEstado(texto: String, error: Boolean = false) {
+    if (texto.isNotBlank()) {
+        Text(
+            text = texto,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+            color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
+/** Avatar sencillo con cuatro variantes; el índice se guarda en el perfil SQLite. */
+@Composable
+fun AvatarJugador(indice: Int, modifier: Modifier = Modifier) {
+    val caritas = listOf("👩🏻", "👨🏽", "👩🏽", "🧑🏻")
+    val fondos = listOf(Color(0xFFE3F2FD), Color(0xFFFFE0B2), Color(0xFFF3E5F5), Color(0xFFE8F5E9))
+    Box(
+        modifier = modifier.size(52.dp).background(fondos[indice.mod(caritas.size)], CircleShape),
+        contentAlignment = Alignment.Center,
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = "¿Qué estoy viendo?",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = color,
-            )
-            Text(text = explicacion, style = MaterialTheme.typography.bodyMedium)
+        Text(caritas[indice.mod(caritas.size)], style = MaterialTheme.typography.headlineSmall)
+    }
+}
+
+/** Fila compacta para mostrar nombre, subtítulo y avatar de un jugador. */
+@Composable
+fun FilaJugador(usuario: Usuario, alTocar: () -> Unit) {
+    Tarjeta(alTocar = alTocar) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            AvatarJugador(usuario.avatar)
+            Column(Modifier.weight(1f)) {
+                Text(usuario.nombre, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("${usuario.correo} · perfil local", style = MaterialTheme.typography.bodySmall)
+            }
+            Text("›", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
         }
     }
 }
+
+/** Tarjeta de punto que comparte el diseño entre mapa, colección y panel staff. */
+@Composable
+fun FilaPunto(punto: Punto, detalle: String = punto.barrio, alTocar: (() -> Unit)? = null) {
+    Tarjeta(alTocar = alTocar) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (punto.turistico) "📍" else "🧠", style = MaterialTheme.typography.headlineMedium)
+            Column(Modifier.weight(1f)) {
+                Text(punto.nombre, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(detalle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
