@@ -1,5 +1,7 @@
-// Android application build configuration. backendHost can be set in
-// ~/.gradle/gradle.properties for a physical phone on the same Wi-Fi.
+import java.util.Properties
+
+// API host selection order: -PbackendHost, frontend local.properties,
+// then the Android emulator default. Keep a phone-specific host out of Git.
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -7,7 +9,18 @@ plugins {
     alias(libs.plugins.ksp)
     jacoco
 }
-val backendHost = providers.gradleProperty("backendHost").orElse("10.0.2.2").get()
+val localAndroidProperties = Properties().apply {
+    val localConfig = rootProject.file("local.properties")
+    if (localConfig.isFile) {
+        localConfig.inputStream().buffered().use { load(it) }
+    }
+}
+val localBackendHost = localAndroidProperties.getProperty("backendHost")
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+val backendHost = providers.gradleProperty("backendHost")
+    .orElse(localBackendHost ?: "10.0.2.2")
+    .get()
 android {
     namespace = "com.ejemplos.bars"
     compileSdk = 36

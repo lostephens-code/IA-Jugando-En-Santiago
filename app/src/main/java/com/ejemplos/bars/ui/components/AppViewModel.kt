@@ -1,5 +1,6 @@
 package com.ejemplos.bars.ui.components
 
+import com.ejemplos.bars.BuildConfig
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
@@ -471,7 +472,8 @@ class AppViewModel(
         estadoBackend = "Comprobando Eureka, Identidad, Aprendizaje y Exploración…"
         viewModelScope.launch {
             try {
-                val probes = withTimeout(8_000L) {
+                // Give all concurrent health probes 20 seconds on a congested Wi-Fi.
+                val probes = withTimeout(20_000L) {
                     coroutineScope {
                         val eureka = async {
                             ApiClient.healthEurekaApi.health().let { HealthResponse("Eureka", it.status) }
@@ -496,7 +498,7 @@ class AppViewModel(
                 }
             } catch (_: Exception) {
                 backendDisponible = false
-                estadoBackend = "No se puede iniciar la app: levanta Eureka y los tres microservicios."
+                estadoBackend = "No se pudo conectar con ${BuildConfig.BACKEND_HOST}:8761 ni con los servicios 8081–8083. En un teléfono real usa la IPv4 Wi-Fi del computador (no 10.0.2.2), conecta ambos a la misma red y permite esos puertos en el firewall."
             } finally {
                 comprobandoBackend = false
             }
