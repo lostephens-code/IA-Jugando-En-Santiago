@@ -1,6 +1,15 @@
 package com.ejemplos.bars.ui.screens
 
 import android.Manifest
+import android.content.Context
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Bundle
+import android.os.Looper
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -8,10 +17,10 @@ import android.net.Uri
 import android.widget.MediaController
 import android.widget.VideoView
 import android.os.Build
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -39,6 +48,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,10 +71,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import org.json.JSONArray
+import org.json.JSONObject
 import com.ejemplos.bars.database.Actividad
 import com.ejemplos.bars.database.Contenido
 import com.ejemplos.bars.database.Punto
 import com.ejemplos.bars.database.Usuario
+import com.ejemplos.bars.domain.GameRules
 import com.ejemplos.bars.ui.components.AvatarJugador
 import com.ejemplos.bars.ui.components.Encabezado
 import com.ejemplos.bars.ui.components.FilaPunto
@@ -87,6 +101,7 @@ fun DashboardScreen(
     alProgreso: () -> Unit,
     alHistorial: () -> Unit,
     alNotificaciones: () -> Unit,
+    clima: String = "Clima de Santiago no disponible ahora.",
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -101,6 +116,10 @@ fun DashboardScreen(
             Text("🏆   ${resumen.puntos} puntos", color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Text("Puntaje total", color = Color.White)
         }
+        Tarjeta(color = MaterialTheme.colorScheme.surfaceVariant) {
+            Text("Clima de Santiago", fontWeight = FontWeight.SemiBold)
+            Text(clima, style = MaterialTheme.typography.bodyMedium)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Indicador("${resumen.qr}", "QR", Modifier.weight(1f))
             Indicador("${resumen.videos}", "Videos", Modifier.weight(1f))
@@ -109,8 +128,9 @@ fun DashboardScreen(
         Tarjeta(color = MaterialTheme.colorScheme.surfaceVariant) {
             Text("Tu progreso", fontWeight = FontWeight.SemiBold)
             Text("${resumen.puntos.coerceAtMost(10_000)} / 10.000 puntos · ${resumen.puntos.coerceAtMost(10_000) / 100}%")
+            val progresoAnimado by animateFloatAsState(GameRules.progressFraction(resumen.puntos), animationSpec = tween(900), label = "progreso")
             androidx.compose.material3.LinearProgressIndicator(
-                progress = { (resumen.puntos / 10_000f).coerceIn(0f, 1f) },
+                progress = { progresoAnimado },
                 modifier = Modifier.fillMaxWidth(),
             )
             val temasAsignados = if (jugador.temaUno.isBlank() || jugador.temaDos.isBlank()) {
@@ -149,7 +169,7 @@ fun DashboardScreen(
     OutlinedButton(onClick = alTocar, modifier = modifier.height(58.dp)) { Text("$emoji\n$titulo", textAlign = TextAlign.Center) }
 }
 
-/** Pantalla 5: mapa esquemático offline de Santiago con puntos pulsables. */
+/** Interactive OpenStreetMap, local QR locations, user location and selectable markers. */
 @Composable
 fun MapaScreen(
     puntos: List<Punto>,
@@ -160,61 +180,178 @@ fun MapaScreen(
 ) {
     var filtro by rememberSaveable { mutableStateOf("Todos") }
     var consulta by rememberSaveable { mutableStateOf("") }
-    val puntosVisibles = puntos.filter { punto ->
-        (consulta.isBlank() || punto.nombre.contains(consulta, true) || punto.barrio.contains(consulta, true)) &&
+    var estadoGps by remember { mutableStateOf("Usa el botón para centrar el mapa con el GPS del teléfono.") }
+    var webMap by remember { mutableStateOf<WebView?>(null) }
+    var activeListener by remember { mutableStateOf<LocationListener?>(null) }
+    val context = LocalContext.current
+    val preview = LocalInspectionMode.current
+    val pointLookup by rememberUpdatedState(puntos.associateBy { it.id })
+    val latestSelect by rememberUpdatedState(alSeleccionar)
+    val bridge = remember {
+        MapSelectionBridge { id ->
+            android.os.Handler(Looper.getMainLooper()).post {
+                pointLookup[id]?.let(latestSelect)
+            }
+        }
+    }
+    val visiblePoints = puntos.filter { point ->
+        (consulta.isBlank() || point.nombre.contains(consulta, true) || point.barrio.contains(consulta, true)) &&
             when (filtro) {
-                "Pendientes" -> punto.id !in visitados
-                "Completados" -> punto.id in visitados
+                "Pendientes" -> point.id !in visitados
+                "Completados" -> point.id in visitados
                 else -> true
             }
     }
+    val pointsJson = remember(visiblePoints) {
+        JSONArray().apply {
+            visiblePoints.forEach { point ->
+                put(JSONObject().apply {
+                    put("id", point.id); put("codigoQr", point.codigoQr)
+                    put("nombre", point.nombre); put("barrio", point.barrio)
+                    put("latitud", point.latitud); put("longitud", point.longitud)
+                })
+            }
+        }.toString()
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { result ->
+        if (result.values.any { it }) {
+            activeListener?.let { listener ->
+                (context.getSystemService(Context.LOCATION_SERVICE) as LocationManager).removeUpdates(listener)
+            }
+            activeListener = context.mostrarUbicacionEnMapa(webMap) { estadoGps = it }
+        } else {
+            estadoGps = "El permiso de ubicación es necesario para mostrar tu posición."
+        }
+    }
+
+    val latestListener = rememberUpdatedState(activeListener)
+    val latestWebMap = rememberUpdatedState(webMap)
+    DisposableEffect(context) {
+        onDispose {
+            latestListener.value?.let { listener ->
+                runCatching { (context.getSystemService(Context.LOCATION_SERVICE) as LocationManager).removeUpdates(listener) }
+            }
+            latestWebMap.value?.let { map -> map.stopLoading(); map.destroy() }
+        }
+    }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Encabezado("Mapa de Santiago", "Puntos QR locales · distancias aproximadas", alVolver)
+        Encabezado("Mapa de Santiago", "Mapa OpenStreetMap · marcadores de los códigos QR", alVolver)
         Campo("Buscar lugar o barrio", consulta, { consulta = it })
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            listOf("Todos", "Pendientes", "Completados").forEach { opcion ->
-                FilterChip(selected = filtro == opcion, onClick = { filtro = opcion }, label = { Text(opcion) })
+            listOf("Todos", "Pendientes", "Completados").forEach { option ->
+                FilterChip(selected = filtro == option, onClick = { filtro = option }, label = { Text(option) })
             }
         }
-        BoxWithConstraints(
-            Modifier.fillMaxWidth().padding(16.dp).height(330.dp)
-                .clip(MaterialTheme.shapes.large).background(Color(0xFFE5F2E8)),
-        ) {
-            Canvas(Modifier.fillMaxSize()) {
-                val streets = listOf(0.18f, 0.37f, 0.58f, 0.8f)
-                streets.forEach { ratio ->
-                    drawLine(Color.White, Offset(size.width * ratio, 0f), Offset(size.width * ratio, size.height), 13f)
-                    drawLine(Color.White, Offset(0f, size.height * ratio), Offset(size.width, size.height * ratio), 13f)
+        if (preview) {
+            Box(
+                Modifier.fillMaxWidth().padding(16.dp).height(330.dp).clip(MaterialTheme.shapes.large)
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("Vista previa del mapa OpenStreetMap y marcadores QR")
+            }
+        } else {
+            AndroidView(
+                factory = { view ->
+                    WebView(view).apply {
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        settings.allowFileAccess = true
+                        webViewClient = object : WebViewClient() {
+                            override fun onPageFinished(view: WebView, url: String) {
+                                val latest = view.tag as? String ?: "[]"
+                                view.evaluateJavascript("renderPoints(" + latest + ")", null)
+                            }
+                        }
+                        addJavascriptInterface(bridge, "AndroidMap")
+                        tag = pointsJson
+                        webMap = this
+                        loadUrl("file:///android_asset/map.html")
+                    }
+                },
+                update = { view ->
+                    view.tag = pointsJson
+                    view.evaluateJavascript("if(window.renderPoints) renderPoints(" + pointsJson + ")", null)
+                },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(330.dp)
+                    .clip(MaterialTheme.shapes.large),
+            )
+        }
+        Text(estadoGps, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(
+            onClick = {
+                val permissions = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                val granted = permissions.any {
+                    ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
                 }
-                drawLine(Color(0xFFB6D3F0), Offset(0f, size.height * .72f), Offset(size.width, size.height * .59f), 28f, cap = StrokeCap.Round)
-            }
-            Text("SANTIAGO CENTRO", modifier = Modifier.align(Alignment.TopCenter).padding(12.dp), color = Color(0xFF54705D), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-            puntosVisibles.forEachIndexed { index, punto ->
-                val x = (((punto.longitud + 70.66) / 0.04).coerceIn(0.06, 0.93) * maxWidth.value).dp
-                val y = (((punto.latitud + 33.45) / 0.035).coerceIn(0.08, 0.88) * maxHeight.value).dp
-                Text(
-                    text = if (punto.id in visitados) "✅" else if (punto.turistico) "📍" else "🧠",
-                    modifier = Modifier.offset(x = x - 16.dp, y = y - 14.dp).clip(CircleShape)
-                        .background(Color.White).clickable { alSeleccionar(punto) }.padding(7.dp),
-                )
-            }
-            // Botones en una lista compacta al borde inferior del mapa para una selección accesible.
-            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.White.copy(alpha = .92f)).padding(4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                puntosVisibles.take(4).forEach { punto ->
-                    TextButton(onClick = { alSeleccionar(punto) }) { Text(punto.nombre.take(10), style = MaterialTheme.typography.labelSmall) }
-                }
+                if (granted) activeListener = context.mostrarUbicacionEnMapa(webMap) { estadoGps = it }
+                else permissionLauncher.launch(permissions)
+            },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            enabled = !preview,
+        ) { Text("◎  Mostrar mi ubicación GPS") }
+        Tarjeta(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+            Text("Marcadores QR", fontWeight = FontWeight.SemiBold)
+            Text("Toca un marcador para abrir el punto. El mapa muestra los datos descargados del backend.")
+        }
+        visiblePoints.forEach { point ->
+            FilaPunto(point, if (point.id in visitados) "Descubierto · " + point.barrio else "Pendiente · " + point.barrio) {
+                alSeleccionar(point)
             }
         }
-        Tarjeta(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-            Text("Mapa offline de demostración", fontWeight = FontWeight.SemiBold)
-            Text("Las ubicaciones de muestra vienen precargadas en SQLite. Selecciona un marcador o un lugar para ver su estado y detalle.", style = MaterialTheme.typography.bodySmall)
+        Button(onClick = alEscanear, modifier = Modifier.fillMaxWidth().padding(20.dp)) {
+            Text("▦  Escanear un código QR")
         }
-        puntosVisibles.forEach { punto -> FilaPunto(punto, if (punto.id in visitados) "Descubierto · ${punto.barrio}" else "Pendiente · ${punto.barrio}") { alSeleccionar(punto) } }
-        Button(onClick = alEscanear, modifier = Modifier.fillMaxWidth().padding(20.dp)) { Text("▦  Escanear un código QR") }
-        Spacer(Modifier.height(16.dp))
     }
 }
 
+/** Passes marker taps from the WebView to Compose. */
+private class MapSelectionBridge(private val onSelect: (String) -> Unit) {
+    @JavascriptInterface fun seleccionarPunto(id: String) = onSelect(id)
+}
+
+/** Requests a location fix and centers the WebView map when it arrives. */
+private fun Context.mostrarUbicacionEnMapa(webMap: WebView?, onStatus: (String) -> Unit): LocationListener? {
+    val manager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+    val provider = when {
+        manager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+        manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+        else -> {
+            onStatus("Activa la ubicación del teléfono e inténtalo de nuevo.")
+            return null
+        }
+    }
+    try {
+        val cached = manager.getLastKnownLocation(provider)
+        if (cached != null) {
+            webMap?.evaluateJavascript("setUserLocation(" + cached.latitude + "," + cached.longitude + ")", null)
+            onStatus("Tu ubicación actual en el mapa.")
+        } else onStatus("Buscando señal GPS…")
+        val listener = object : LocationListener {
+            override fun onLocationChanged(location: Location) {
+                webMap?.evaluateJavascript("setUserLocation(" + location.latitude + "," + location.longitude + ")", null)
+                onStatus("Ubicación GPS actualizada.")
+                runCatching { manager.removeUpdates(this) }
+            }
+            @Deprecated("Deprecated by Android")
+            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
+            override fun onProviderEnabled(provider: String) = Unit
+            override fun onProviderDisabled(provider: String) { onStatus("La ubicación fue desactivada.") }
+        }
+        manager.requestLocationUpdates(provider, 1_000L, 0f, listener, Looper.getMainLooper())
+        return listener
+    } catch (_: SecurityException) {
+        onStatus("Android no concedió permiso de ubicación.")
+        return null
+    } catch (_: Exception) {
+        onStatus("No se pudo obtener la ubicación GPS.")
+        return null
+    }
+}
 /** Pantalla 6: información cultural, QR y recompensas del punto elegido. */
 @Composable
 fun DetallePuntoScreen(punto: Punto, yaVisitado: Boolean, alEscanear: () -> Unit, alVerVideo: () -> Unit, alVolver: () -> Unit) {
@@ -252,7 +389,7 @@ fun ResultadoQrScreen(resultado: com.ejemplos.bars.ui.components.ResultadoEscane
         resultado?.mensaje?.let { Text(it, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.error) }
         resultado?.punto?.let { punto ->
             Text(punto.nombre, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
-            Text(if (resultado.esNuevo) "+10 puntos" else "+0 puntos", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            Text("+" + resultado.puntosGanados + " puntos", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
             Tarjeta(Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                 Text(punto.videoTitulo, fontWeight = FontWeight.SemiBold)
                 Text("Cápsula de aprendizaje · ${punto.categoria}")
@@ -602,4 +739,11 @@ private fun AjustesPermisos() {
 
 @Preview(showBackground = true, name = "15 · Perfil")
 @Composable private fun PerfilPreview() = BarsTheme { Surface { PerfilScreen(Usuario(1, "Ana González", "ana@email.com", "1234", "912345678", "Santiago", 0, "Fundamentos de IA", "IA en la vida diaria"), ResumenJugador(1250, 12, 8, 3, 5), "", { _, _, _, _ -> }, {}, {}) } }
+
+
+
+
+
+
+
 

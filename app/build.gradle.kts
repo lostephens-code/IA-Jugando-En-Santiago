@@ -1,76 +1,77 @@
-// =====================================================================
-// app/build.gradle.kts (nivel de MÓDULO)
-// ---------------------------------------------------------------------
-// Configura cómo se compila la aplicación: versión de Android mínima,
-// identificador de la app, y las librerías que utiliza.
-// =====================================================================
-
+// Android application build configuration. backendHost can be set in
+// ~/.gradle/gradle.properties for a physical phone on the same Wi-Fi.
 plugins {
-    alias(libs.plugins.android.application) // Es una aplicación Android
-    alias(libs.plugins.kotlin.android)      // Escrita en Kotlin
-    alias(libs.plugins.kotlin.compose)      // Que usa Jetpack Compose
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+    jacoco
 }
-
+val backendHost = providers.gradleProperty("backendHost").orElse("10.0.2.2").get()
 android {
-    // Paquete base del código (clase R, BuildConfig, etc.).
     namespace = "com.ejemplos.bars"
-
-    // Versión del SDK con la que se COMPILA el código.
     compileSdk = 36
-
     defaultConfig {
-        applicationId = "com.ejemplos.bars" // Identificador único en el teléfono / Play Store
-        minSdk = 26                         // Android 8.0 Oreo: versión MÍNIMA soportada
-        targetSdk = 36                      // Versión para la que se probó la app
+        applicationId = "com.ejemplos.bars"
+        minSdk = 26
+        targetSdk = 36
         versionCode = 1
         versionName = "1.0"
+        buildConfigField("String", "BACKEND_HOST", "\"$backendHost\"")
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
-
     buildTypes {
         release {
             isMinifyEnabled = false
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
-
-    kotlinOptions {
-        jvmTarget = "11"
-    }
-
-    buildFeatures {
-        compose = true // Activa Jetpack Compose
-    }
+    kotlinOptions { jvmTarget = "11" }
+    buildFeatures { compose = true; buildConfig = true }
+    testOptions { unitTests.isIncludeAndroidResources = true }
 }
-
 dependencies {
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.core)
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
     implementation(libs.barcode.scanning)
-    ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
-
-    // El BOM fija versiones compatibles para todas las librerías de Compose.
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.room.common)
     implementation(libs.androidx.room.ktx)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.ui)
     implementation(libs.androidx.ui.tooling.preview)
-    implementation(libs.androidx.material3)            // Componentes Material 3 (las barras)
-    implementation(libs.androidx.material.icons.core)  // Íconos básicos (menú, buscar, etc.)
-
-    // Solo para depurar: permite ver las @Preview en Android Studio.
+    implementation(libs.androidx.material3)
+    implementation(libs.androidx.material.icons.core)
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.gson)
+    implementation(libs.okhttp)
+    ksp(libs.androidx.room.compiler)
+    testImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.zxing.core)
     debugImplementation(libs.androidx.ui.tooling)
+}
+tasks.register<org.gradle.testing.jacoco.tasks.JacocoReport>("jacocoDebugReport") {
+    dependsOn("testDebugUnitTest")
+    reports { xml.required.set(true); html.required.set(true) }
+    sourceDirectories.setFrom(files("src/main/java"))
+    classDirectories.setFrom(fileTree("$buildDir/tmp/kotlin-classes/debug") { include("com/ejemplos/bars/domain/**") })
+    executionData.setFrom(fileTree("$buildDir") { include("jacoco/testDebugUnitTest.exec") })
+}
+tasks.register<org.gradle.testing.jacoco.tasks.JacocoCoverageVerification>("jacocoDebugCoverageVerification") {
+    dependsOn("testDebugUnitTest")
+    classDirectories.setFrom(fileTree("$buildDir/tmp/kotlin-classes/debug") { include("com/ejemplos/bars/domain/**") })
+    executionData.setFrom(fileTree("$buildDir") { include("jacoco/testDebugUnitTest.exec") })
+    violationRules {
+        rule { limit { counter = "LINE"; value = "COVEREDRATIO"; minimum = "0.80".toBigDecimal() } }
+    }
 }

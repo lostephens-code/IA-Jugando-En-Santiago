@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
@@ -15,6 +16,9 @@ interface UsuarioDao {
 
     @Query("SELECT * FROM usuarios WHERE id = :id LIMIT 1")
     suspend fun obtenerJugador(id: Long): Usuario?
+
+    @Query("SELECT * FROM usuarios WHERE correo = :correo LIMIT 1")
+    suspend fun obtenerPorCorreo(correo: String): Usuario?
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertarJugador(usuario: Usuario): Long
@@ -42,6 +46,19 @@ interface PuntoDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertar(punto: Punto)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun guardarTodos(puntos: List<Punto>)
+
+    @Query("DELETE FROM puntos")
+    suspend fun borrarTodos()
+
+    /** Replaces the cache with the authoritative list returned by Exploration. */
+    @Transaction
+    suspend fun reemplazarTodos(puntos: List<Punto>) {
+        borrarTodos()
+        guardarTodos(puntos)
+    }
 }
 
 @Dao
@@ -57,6 +74,19 @@ interface ContenidoDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertar(contenido: Contenido)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun guardarTodos(contenidos: List<Contenido>)
+
+    @Query("DELETE FROM contenidos")
+    suspend fun borrarTodos()
+
+    /** Replaces cached capsules after a successful backend synchronization. */
+    @Transaction
+    suspend fun reemplazarTodos(contenidos: List<Contenido>) {
+        borrarTodos()
+        guardarTodos(contenidos)
+    }
 }
 
 @Dao
@@ -69,4 +99,18 @@ interface ActividadDao {
 
     @Insert
     suspend fun insertar(actividad: Actividad)
+
+    @Insert
+    suspend fun insertarTodos(actividades: List<Actividad>)
+
+    @Query("DELETE FROM actividades WHERE usuarioId = :usuarioId")
+    suspend fun borrarDelUsuario(usuarioId: Long)
+
+    /** Replaces the displayed game history with the authenticated server history. */
+    @Transaction
+    suspend fun reemplazarDelUsuario(usuarioId: Long, actividades: List<Actividad>) {
+        borrarDelUsuario(usuarioId)
+        insertarTodos(actividades)
+    }
 }
+

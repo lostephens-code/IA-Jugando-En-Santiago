@@ -30,7 +30,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.ejemplos.bars.database.AppDatabase
@@ -39,6 +41,7 @@ import com.ejemplos.bars.ui.components.Rol
 import com.ejemplos.bars.ui.screens.AccesoStaffScreen
 import com.ejemplos.bars.ui.screens.AdministracionScreen
 import com.ejemplos.bars.ui.screens.BienvenidaScreen
+import com.ejemplos.bars.ui.screens.BackendGateScreen
 import com.ejemplos.bars.ui.screens.ColeccionScreen
 import com.ejemplos.bars.ui.screens.DashboardScreen
 import com.ejemplos.bars.ui.screens.DetallePuntoScreen
@@ -98,16 +101,18 @@ private fun AprendoIAApp(viewModel: AppViewModel) {
     val jugador = viewModel.jugadorActivo
     var ruta by rememberSaveable { mutableStateOf(Ruta.INICIO) }
     var rolSolicitado by rememberSaveable { mutableStateOf(Rol.ADMINISTRADOR) }
-    var puntoElegidoId by rememberSaveable { mutableStateOf(AppViewModel.puntosDeMuestra.first().id) }
+    var puntoElegidoId by rememberSaveable { mutableStateOf("") }
     var videoVuelveA by rememberSaveable { mutableStateOf(Ruta.RESULTADO_QR) }
-    val puntoElegido = puntos.firstOrNull { it.id == puntoElegidoId } ?: AppViewModel.puntosDeMuestra.first()
+    val puntoElegido = puntos.firstOrNull { it.id == puntoElegidoId } ?: puntos.firstOrNull()
     val actividades = viewModel.historial(todasLasActividades)
     val resumen = viewModel.resumen(todasLasActividades)
     val visitados = actividades.filter { it.tipo == "QR" }.mapNotNull { it.puntoId }.toSet()
     val context = LocalContext.current
-    val contenidoElegido = contenidos.firstOrNull { it.puntoId == puntoElegido.id && it.jugadorId == jugador?.id }
-        ?: contenidos.firstOrNull { it.puntoId == puntoElegido.id && it.jugadorId == null }
-        ?: contenidos.firstOrNull { it.puntoId == puntoElegido.id }
+    val contenidoElegido = puntoElegido?.let { punto ->
+        contenidos.firstOrNull { it.puntoId == punto.id && it.jugadorId == jugador?.id }
+            ?: contenidos.firstOrNull { it.puntoId == punto.id && it.jugadorId == null }
+            ?: contenidos.firstOrNull { it.puntoId == punto.id }
+    }
     val mostrarBarraJugador = ruta in setOf(
         Ruta.DASHBOARD, Ruta.MAPA, Ruta.DETALLE, Ruta.ESCANER, Ruta.RESULTADO_QR,
         Ruta.VIDEO, Ruta.SELFIE, Ruta.COLECCION, Ruta.PROGRESO, Ruta.HISTORIAL,
@@ -129,13 +134,15 @@ private fun AprendoIAApp(viewModel: AppViewModel) {
 
     Scaffold(
         bottomBar = {
-            if (mostrarBarraJugador && jugador != null) {
+            if (viewModel.backendDisponible && mostrarBarraJugador && jugador != null) {
                 BarraJugador(ruta) { destino -> ruta = destino }
             }
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            when (ruta) {
+            if (!viewModel.backendDisponible) {
+                BackendGateScreen(viewModel.estadoBackend, viewModel.comprobandoBackend) { viewModel.comprobarBackend() }
+            } else when (ruta) {
                 Ruta.INICIO -> BienvenidaScreen(
                     alComenzar = { viewModel.limpiarMensaje(); ruta = Ruta.SELECCION },
                     alAdmin = { rolSolicitado = Rol.ADMINISTRADOR; ruta = Ruta.ACCESO_STAFF },
@@ -145,7 +152,7 @@ private fun AprendoIAApp(viewModel: AppViewModel) {
                     jugadores = jugadores,
                     mensaje = viewModel.mensaje,
                     alCrearJugador = { viewModel.limpiarMensaje(); ruta = Ruta.REGISTRO },
-                    alEntrar = { id, clave -> viewModel.iniciarSesionJugador(id, clave) { ruta = Ruta.DASHBOARD } },
+                    alEntrar = { correo, clave -> viewModel.iniciarSesionJugador(correo, clave) { ruta = Ruta.DASHBOARD } },
                     alVolver = { ruta = Ruta.INICIO },
                 )
                 Ruta.REGISTRO -> RegistroJugadorScreen(
@@ -171,14 +178,17 @@ private fun AprendoIAApp(viewModel: AppViewModel) {
                         alMapa = { ruta = Ruta.MAPA }, alEscanear = { ruta = Ruta.ESCANER },
                         alColeccion = { ruta = Ruta.COLECCION }, alProgreso = { ruta = Ruta.PROGRESO },
                         alHistorial = { ruta = Ruta.HISTORIAL }, alNotificaciones = { ruta = Ruta.NOTIFICACIONES },
+                        clima = viewModel.clima,
                     )
                 }
                 Ruta.MAPA -> MapaScreen(puntos, visitados, { puntoElegidoId = it.id; ruta = Ruta.DETALLE }, { ruta = Ruta.ESCANER })
-                Ruta.DETALLE -> DetallePuntoScreen(
-                    puntoElegido, puntoElegido.id in visitados,
-                    alEscanear = { ruta = Ruta.ESCANER }, alVerVideo = { videoVuelveA = Ruta.DETALLE; ruta = Ruta.VIDEO },
-                    alVolver = { ruta = Ruta.MAPA },
-                )
+                Ruta.DETALLE -> puntoElegido?.let { punto ->
+                    DetallePuntoScreen(
+                        punto, punto.id in visitados,
+                        alEscanear = { ruta = Ruta.ESCANER }, alVerVideo = { videoVuelveA = Ruta.DETALLE; ruta = Ruta.VIDEO },
+                        alVolver = { ruta = Ruta.MAPA },
+                    )
+                } ?: EstadoDatosBackend("El backend no tiene ubicaciones QR publicadas.")
                 Ruta.ESCANER -> EscanerQrScreen(
                     alLeer = { codigo -> viewModel.escanearCodigo(codigo) {
                         viewModel.resultadoEscaneo?.punto?.let { puntoElegidoId = it.id }
@@ -197,34 +207,38 @@ private fun AprendoIAApp(viewModel: AppViewModel) {
                     alSelfie = { viewModel.resultadoEscaneo?.punto?.let { puntoElegidoId = it.id; ruta = Ruta.SELFIE } },
                     alMapa = { ruta = Ruta.MAPA },
                 )
-                Ruta.VIDEO -> VideoEducativoScreen(
-                    puntoElegido, contenidos, jugador?.id, jugador?.nombre ?: "estudiante",
-                    alReproducir = {
-                        viewModel.registrarVideo(puntoElegido)
-                        try {
-                            val enlace = contenidoElegido?.videoUrl?.ifBlank { null } ?: puntoElegido.videoUrl
-                            if (enlace.startsWith("http")) {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(enlace)))
-                            } else if (enlace.startsWith("content://")) {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(enlace), "video/*")
-                                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
-                                )
-                            } else Toast.makeText(context, "El contenido queda disponible para la clase del administrador.", Toast.LENGTH_SHORT).show()
-                        } catch (_: Exception) {
-                            Toast.makeText(context, "No hay una aplicación disponible para reproducir este enlace.", Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    alVolver = { ruta = videoVuelveA },
-                )
-                Ruta.SELFIE -> SelfieTuristicaScreen(
-                    puntoElegido,
-                    alGuardar = { bitmap -> viewModel.registrarSelfie(puntoElegido, bitmap) { _, premio ->
-                        Toast.makeText(context, if (premio > 0) "Selfie guardada: +$premio puntos" else "Selfie guardada", Toast.LENGTH_LONG).show()
-                        ruta = Ruta.RESULTADO_QR
-                    } },
-                    alVolver = { ruta = Ruta.RESULTADO_QR },
-                )
+                Ruta.VIDEO -> puntoElegido?.let { punto ->
+                    VideoEducativoScreen(
+                        punto, contenidos, jugador?.id, jugador?.nombre ?: "estudiante",
+                        alReproducir = {
+                            viewModel.registrarVideo(punto)
+                            try {
+                                val enlace = contenidoElegido?.videoUrl?.ifBlank { null } ?: punto.videoUrl
+                                if (enlace.startsWith("http")) {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(enlace)))
+                                } else if (enlace.startsWith("content://")) {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(enlace), "video/*")
+                                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                                    )
+                                } else Toast.makeText(context, "El backend no ha publicado un enlace de video.", Toast.LENGTH_SHORT).show()
+                            } catch (_: Exception) {
+                                Toast.makeText(context, "No hay una aplicación disponible para reproducir este enlace.", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        alVolver = { ruta = videoVuelveA },
+                    )
+                } ?: EstadoDatosBackend("El backend no tiene cápsulas asociadas a una ubicación.")
+                Ruta.SELFIE -> puntoElegido?.let { punto ->
+                    SelfieTuristicaScreen(
+                        punto,
+                        alGuardar = { bitmap -> viewModel.registrarSelfie(punto, bitmap) { _, premio ->
+                            Toast.makeText(context, if (premio > 0) "Selfie guardada: +$premio puntos" else "Selfie guardada", Toast.LENGTH_LONG).show()
+                            ruta = Ruta.RESULTADO_QR
+                        } },
+                        alVolver = { ruta = Ruta.RESULTADO_QR },
+                    )
+                } ?: EstadoDatosBackend("La ubicación asociada ya no está disponible en el backend.")
                 Ruta.COLECCION -> ColeccionScreen(puntos, visitados, actividades, { punto ->
                     puntoElegidoId = punto.id; videoVuelveA = Ruta.COLECCION; ruta = Ruta.VIDEO
                 })
@@ -254,6 +268,7 @@ private fun AprendoIAApp(viewModel: AppViewModel) {
                         viewModel.crearContenido(jugadorId, punto, tema, titulo, descripcion, url, autoriza)
                     },
                     alCerrarSesion = { viewModel.cerrarSesion(); ruta = Ruta.INICIO },
+                    temasDisponibles = viewModel.temasDisponibles,
                 )
             }
         }
@@ -308,3 +323,17 @@ private fun BarraJugador(actual: Ruta, alNavegar: (Ruta) -> Unit) {
         }
     }
 }
+
+/** Explains that this screen has no server data instead of substituting demo content. */
+@Composable
+private fun EstadoDatosBackend(mensaje: String) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(mensaje, modifier = Modifier.padding(24.dp))
+    }
+}
+
+
+
+
+
+

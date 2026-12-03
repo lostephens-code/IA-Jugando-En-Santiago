@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <link rel="stylesheet" href="leaflet.css">
+  <style>html,body,#map{height:100%;width:100%;margin:0;background:#e8f1f5}.leaflet-popup-content{font:14px/1.4 sans-serif}</style>
+</head>
+<body>
+<div id="map" aria-label="Mapa interactivo de Santiago"></div>
+<script src="leaflet.js"></script>
+<script>
+const map=L.map("map",{zoomControl:true}).setView([-33.4372,-70.6506],14);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
+const markers=L.layerGroup().addTo(map);let userMarker=null;
+window.renderPoints=function(points){markers.clearLayers();points.forEach(function(point){
+ const marker=L.marker([point.latitud,point.longitud]).addTo(markers);
+ const content=document.createElement("div"),title=document.createElement("strong"),address=document.createElement("div"),button=document.createElement("button");
+ title.textContent=point.nombre;address.textContent=point.barrio+" · QR "+point.codigoQr;button.type="button";button.textContent="Ver punto";
+ button.onclick=function(){if(window.AndroidMap)AndroidMap.seleccionarPunto(point.id)};
+ content.appendChild(title);content.appendChild(address);content.appendChild(button);marker.bindPopup(content);
+ marker.on("click",function(){if(window.AndroidMap)AndroidMap.seleccionarPunto(point.id)});
+})};
+window.setUserLocation=function(lat,lng){const position=[lat,lng];if(userMarker)userMarker.setLatLng(position);else userMarker=L.circleMarker(position,{radius:9,color:"#fff",weight:3,fillColor:"#1769e0",fillOpacity:1}).addTo(map).bindPopup("Tu ubicación");map.setView(position,16)};
+window.renderPoints([]);
+</script>
+</body>
+</html>

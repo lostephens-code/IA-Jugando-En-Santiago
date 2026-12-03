@@ -1,31 +1,33 @@
 # =====================================================================
-# libs.versions.toml  ("Version Catalog")
-# ---------------------------------------------------------------------
-# Lugar ÚNICO donde se definen las versiones de plugins y librerías.
-# Desde los archivos build.gradle.kts se usan como: libs.nombre
+# libs.versions.toml ("Version Catalog") — centralized dependencies.
 # =====================================================================
-
 [versions]
-agp = "8.13.0"                 # Android Gradle Plugin
-kotlin = "2.2.10"              # Lenguaje Kotlin
-coreKtx = "1.17.0"             # Extensiones Kotlin para Android
-activityCompose = "1.13.0"     # Permite usar Compose dentro de una Activity
+agp = "8.13.0"
+kotlin = "2.2.10"
+coreKtx = "1.17.0"
+activityCompose = "1.13.0"
 composeBom = "2026.02.01"
 roomCommon = "2.8.5"
-ksp = "2.2.10-2.0.2"
 roomRuntime = "2.8.5"
 roomKtx = "2.8.5"
+ksp = "2.2.10-2.0.2"
 cameraCore = "1.6.2"
 cameraCamera2 = "1.6.2"
 cameraLifecycle = "1.6.2"
 cameraView = "1.6.2"
-barcodeScanning = "17.3.0"      # "Lista de materiales": alinea versiones de Compose
+barcodeScanning = "17.3.0"
+retrofit = "2.12.0"
+gson = "2.12.1"
+okhttp = "4.12.0"
+junit = "4.13.2"
+androidxTest = "1.2.1"
+androidxRunner = "1.6.2"
+zxing = "3.5.3"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
-# Las siguientes no llevan versión: la toma el BOM automáticamente.
 androidx-ui = { group = "androidx.compose.ui", name = "ui" }
 androidx-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
 androidx-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
@@ -40,6 +42,14 @@ androidx-camera-camera2 = { group = "androidx.camera", name = "camera-camera2", 
 androidx-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "cameraLifecycle" }
 androidx-camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "cameraView" }
 barcode-scanning = { group = "com.google.mlkit", name = "barcode-scanning", version.ref = "barcodeScanning" }
+retrofit = { group = "com.squareup.retrofit2", name = "retrofit", version.ref = "retrofit" }
+retrofit-gson = { group = "com.squareup.retrofit2", name = "converter-gson", version.ref = "retrofit" }
+gson = { group = "com.google.code.gson", name = "gson", version.ref = "gson" }
+okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
+junit = { group = "junit", name = "junit", version.ref = "junit" }
+androidx-test-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxTest" }
+androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidxRunner" }
+zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 
 [plugins]
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }

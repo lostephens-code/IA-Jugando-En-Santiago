@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ejemplos.bars.database.Punto
@@ -46,7 +47,8 @@ fun Tarjeta(
     alTocar: (() -> Unit)? = null,
     contenido: @Composable () -> Unit,
 ) {
-    val colores = CardDefaults.cardColors(containerColor = color)
+    val foreground = if (color.luminance() > 0.48f) MaterialTheme.colorScheme.onSurface else Color.White
+    val colores = CardDefaults.cardColors(containerColor = color, contentColor = foreground)
     if (alTocar == null) {
         Card(modifier = modifier.fillMaxWidth(), colors = colores) {
             ContenidoTarjeta(contenido)
@@ -118,4 +120,5 @@ fun FilaPunto(punto: Punto, detalle: String = punto.barrio, alTocar: (() -> Unit
         }
     }
 }
+
 

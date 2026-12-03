@@ -116,6 +116,7 @@ fun GestionContenidoScreen(
     alAsignarTemas: (Long, String, String) -> Unit,
     alCrearContenido: (Long, Punto, String, String, String, String, Boolean) -> Unit,
     alCerrarSesion: () -> Unit,
+    temasDisponibles: List<String> = AppViewModel.temas,
 ) {
     var jugadorIndex by rememberSaveable { mutableIntStateOf(0) }
     var temaUnoIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -126,11 +127,11 @@ fun GestionContenidoScreen(
     var descripcion by rememberSaveable { mutableStateOf("") }
     var url by rememberSaveable { mutableStateOf("") }
     var autorizaPublicacion by rememberSaveable { mutableStateOf(false) }
-    val temas = AppViewModel.temas
+    val temas = temasDisponibles
     val estudiante = jugadores.getOrNull(jugadorIndex.coerceIn(0, (jugadores.size - 1).coerceAtLeast(0)))
     val temasDelEstudiante = listOfNotNull(estudiante?.temaUno, estudiante?.temaDos).filter { it.isNotBlank() }
     val temasParaCapsula = temasDelEstudiante.ifEmpty { temas }
-    val temaCapsula = temasParaCapsula.getOrElse(temaCapsulaIndex) { temasParaCapsula.first() }
+    val temaCapsula = temasParaCapsula.getOrNull(temaCapsulaIndex).orEmpty()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Encabezado("Gestión de contenido", "Cápsulas breves de Inteligencia Artificial")
         Tarjeta(color = MaterialTheme.colorScheme.primaryContainer) {
@@ -139,7 +140,9 @@ fun GestionContenidoScreen(
         }
         Encabezado("Asignar temas obligatorios")
         if (jugadores.isEmpty()) {
-            Tarjeta { Text("Primero debe registrarse un jugador en este dispositivo.") }
+            Tarjeta { Text("Primero debe existir un jugador en el backend.") }
+        } else if (temas.size < 2) {
+            Tarjeta { Text("El backend debe publicar al menos dos temas para asignarlos.") }
         } else {
             Selector("Jugador", jugadores[jugadorIndex.coerceIn(jugadores.indices)].nombre, jugadores.map { it.nombre }) { jugadorIndex = it }
             Selector("Tema 1", temas[temaUnoIndex], temas) { temaUnoIndex = it }
@@ -153,7 +156,9 @@ fun GestionContenidoScreen(
         }
         Encabezado("Crear cápsula")
         if (puntos.isEmpty()) {
-            Tarjeta { Text("El administrador debe crear un punto QR antes de asociar una cápsula.") }
+            Tarjeta { Text("El backend no tiene ubicaciones QR para asociar una cápsula.") }
+        } else if (temasParaCapsula.isEmpty() || estudiante == null) {
+            Tarjeta { Text("El backend debe tener un estudiante con temas asignados antes de crear una cápsula.") }
         } else {
             Selector("Punto asociado", puntos[puntoIndex.coerceIn(puntos.indices)].nombre, puntos.map { it.nombre }) { puntoIndex = it }
             Text("Alumno autor: ${estudiante?.nombre ?: "sin jugador seleccionado"}", modifier = Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodyMedium)
@@ -178,11 +183,10 @@ fun GestionContenidoScreen(
                     }
                 },
                 modifier = Modifier.fillMaxWidth().padding(20.dp),
-                enabled = estudiante != null,
             ) { Text("Guardar cápsula") }
         }
         MensajeEstado(mensaje, error = mensaje.contains("distintos", true) || mensaje.contains("obligatorios", true) || mensaje.contains("Asigna", true) || mensaje.contains("No se pudo", true))
-        Encabezado("Cápsulas disponibles", "${contenidos.size} elementos en SQLite")
+        Encabezado("Cápsulas disponibles", "${contenidos.size} elementos sincronizados desde el backend")
         contenidos.forEach { contenido ->
             Tarjeta {
                 Text(contenido.titulo, fontWeight = FontWeight.SemiBold)
@@ -244,4 +248,8 @@ private fun Selector(etiqueta: String, seleccionado: String, opciones: List<Stri
 @Composable private fun GestionContenidoPreview() = BarsTheme { Surface {
     GestionContenidoScreen(listOf(Usuario(1, "Ana", "ana@email.com", "1234")), AppViewModel.puntosDeMuestra, emptyList(), "", { _, _, _ -> }, { _, _, _, _, _, _, _ -> }, {})
 } }
+
+
+
+
 

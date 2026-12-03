@@ -71,41 +71,35 @@ fun BienvenidaScreen(
     }
 }
 
-/** Pantalla 3: elige un perfil local e ingresa su clave individual. */
+/** Pantalla 3: inicia sesión en Identity con el correo y la contraseña del backend. */
 @Composable
 fun SeleccionJugadorScreen(
     jugadores: List<Usuario>,
     mensaje: String,
     alCrearJugador: () -> Unit,
-    alEntrar: (Long, String) -> Unit,
+    alEntrar: (String, String) -> Unit,
     alVolver: () -> Unit,
 ) {
-    var jugadorElegido by rememberSaveable { mutableLongStateOf(-1L) }
+    var correo by rememberSaveable { mutableStateOf("") }
     var clave by rememberSaveable { mutableStateOf("") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Encabezado("Selecciona tu jugador", "Cada perfil conserva sus puntos, fotos e historial.", alVolver)
+        Encabezado("Acceso de jugador", "La cuenta y la contraseña se validan en el backend.", alVolver)
         if (jugadores.isEmpty()) {
-            Tarjeta(Modifier.padding(horizontal = 20.dp)) { Text("Aún no hay jugadores registrados en este teléfono.") }
+            Tarjeta(Modifier.padding(horizontal = 20.dp)) { Text("Ingresa el correo de tu cuenta del backend.") }
         } else {
+            Text("Cuentas usadas en este teléfono", modifier = Modifier.padding(horizontal = 20.dp), fontWeight = FontWeight.SemiBold)
             jugadores.forEach { jugador ->
-                FilaJugador(jugador) {
-                    jugadorElegido = jugador.id
-                    clave = ""
-                }
+                FilaJugador(jugador) { correo = jugador.correo }
             }
         }
-        if (jugadorElegido != -1L) {
-            OutlinedTextField(
-                value = clave,
-                onValueChange = { clave = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                label = { Text("Contraseña del perfil") },
-                visualTransformation = PasswordVisualTransformation(),
-                singleLine = true,
-            )
-            Button(onClick = { alEntrar(jugadorElegido, clave) }, modifier = Modifier.fillMaxWidth().padding(20.dp)) {
-                Text("Entrar con este perfil")
-            }
+        Campo("Correo electrónico", correo, { correo = it }, keyboardType = "email")
+        Campo("Contraseña", clave, { clave = it }, password = true)
+        Button(
+            onClick = { alEntrar(correo.trim(), clave) },
+            modifier = Modifier.fillMaxWidth().padding(20.dp),
+            enabled = correo.isNotBlank() && clave.isNotBlank(),
+        ) {
+            Text("Iniciar sesión")
         }
         MensajeEstado(mensaje, error = mensaje.contains("no coincide", true) || mensaje.contains("contraseña incorrecta", true))
         OutlinedButton(onClick = alCrearJugador, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
@@ -115,7 +109,7 @@ fun SeleccionJugadorScreen(
     }
 }
 
-/** Pantalla 2: formulario sencillo para guardar un nuevo cliente en SQLite. */
+/** Pantalla 2: registra una cuenta de jugador en el servicio Identity. */
 @Composable
 fun RegistroJugadorScreen(
     mensaje: String,
@@ -129,7 +123,7 @@ fun RegistroJugadorScreen(
     var direccion by rememberSaveable { mutableStateOf("") }
     var avatar by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Encabezado("Crear jugador", "La información se guarda solo en este teléfono.", alVolver)
+        Encabezado("Crear jugador", "La cuenta se crea en el backend; este teléfono conserva una caché del perfil.", alVolver)
         Campo("Nombre completo", nombre, { nombre = it })
         Campo("Correo electrónico", correo, { correo = it }, keyboardType = "email")
         Campo("Teléfono", telefono, { telefono = it }, keyboardType = "phone")
@@ -168,8 +162,8 @@ fun AccesoStaffScreen(
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Encabezado("Acceso $nombreRol", "Cuenta del caso de estudio", alVolver)
         Tarjeta(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
-            Text("Acceso local de demostración", fontWeight = FontWeight.SemiBold)
-            Text("Alias: ${if (rol == Rol.ADMINISTRADOR) "Admin" else "GenCont"} · contraseña: 123")
+            Text("Credenciales de demostración del backend", fontWeight = FontWeight.SemiBold)
+            Text(if (rol == Rol.ADMINISTRADOR) "Admin · admin@jugandoensantiago.cl · Admin1234!" else "GenCont · gencont@jugandoensantiago.cl · GenCont123!")
         }
         Campo("Alias", alias, { alias = it })
         Campo("Contraseña", clave, { clave = it }, password = true)
@@ -216,3 +210,4 @@ fun Campo(
 
 @Preview(showBackground = true, name = "Acceso de staff")
 @Composable private fun AccesoStaffPreview() = BarsTheme { Surface { AccesoStaffScreen(Rol.ADMINISTRADOR, "", {}, { _, _ -> }) } }
+

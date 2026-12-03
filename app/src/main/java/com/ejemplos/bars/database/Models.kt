@@ -18,6 +18,8 @@ data class Usuario(
     @ColumnInfo(defaultValue = "") val temaUno: String = "",
     @ColumnInfo(defaultValue = "") val temaDos: String = "",
     @ColumnInfo(defaultValue = "1") val notificaciones: Boolean = true,
+    /** Backend account id; null means this profile is local only. */
+    val backendId: Long? = null,
 )
 
 /** Punto de Santiago con el código que identifica su QR y su cápsula. */
@@ -68,3 +70,4 @@ data class Actividad(
     val fecha: Long,
     val fotoUri: String? = null,
 )
+

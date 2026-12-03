@@ -52,9 +52,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.activity.ComponentActivity
 import androidx.core.content.ContextCompat
-import com.google.mlkit.vision.barcode.BarcodeScanner
-import com.google.mlkit.vision.barcode.BarcodeScannerOptions
-import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import com.ejemplos.bars.database.Punto
@@ -64,7 +61,7 @@ import com.ejemplos.bars.ui.components.Tarjeta
 import com.ejemplos.bars.ui.components.AppViewModel
 import com.ejemplos.bars.ui.theme.BarsTheme
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicBoolean
+import com.ejemplos.bars.domain.QrDetectionGate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -95,10 +92,11 @@ private fun EscanerQrContenido(
     pedirPermiso: (() -> Unit)? = null,
 ) {
     var codigoManual by rememberSaveable { mutableStateOf("") }
+    var estadoCamara by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
         Encabezado("Escanea el código QR", "Apunta la cámara al código del punto.", alVolver)
         if (cameraEnabled) {
-            CameraQrPreview(alCodigo = alLeer)
+            CameraQrPreview(alCodigo = alLeer, alEstado = { estado -> estadoCamara = estado })
         } else {
             Box(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(260.dp)
@@ -112,15 +110,18 @@ private fun EscanerQrContenido(
                 }
             }
         }
+        if (estadoCamara.isNotBlank()) {
+            Text(estadoCamara, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.error)
+        }
         Text("Se detectará automáticamente el código QR", modifier = Modifier.fillMaxWidth().padding(20.dp), textAlign = TextAlign.Center)
         Tarjeta(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
             Text("Probar un código", fontWeight = FontWeight.SemiBold)
-            Text("La entrada manual permite probar el recorrido con los códigos de muestra del mapa.", style = MaterialTheme.typography.bodySmall)
+            Text("Si la cámara no está disponible, escribe el código QR publicado por el backend.", style = MaterialTheme.typography.bodySmall)
         }
         OutlinedTextField(
             value = codigoManual, onValueChange = { codigoManual = it.uppercase() },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-            label = { Text("Código QR") }, placeholder = { Text(AppViewModel.puntosDeMuestra.first().codigoQr) }, singleLine = true,
+            label = { Text("Código QR") }, placeholder = { Text("Ejemplo: SCL-000001") }, singleLine = true,
         )
         Button(onClick = { if (codigoManual.isNotBlank()) alLeer(codigoManual.trim()) }, modifier = Modifier.fillMaxWidth().padding(20.dp)) {
             Text("Validar código")
@@ -130,22 +131,23 @@ private fun EscanerQrContenido(
 
 /** Liga CameraX al ciclo de vida y deja que ML Kit lea solo códigos QR. */
 @Composable
-private fun CameraQrPreview(alCodigo: (String) -> Unit) {
+private fun CameraQrPreview(alCodigo: (String) -> Unit, alEstado: (String) -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = remember(context) { context.encontrarActivity() }
     val latestAlCodigo by rememberUpdatedState(alCodigo)
+    val latestEstado by rememberUpdatedState(alEstado)
     val cameraProviderFuture = remember(context) { ProcessCameraProvider.getInstance(context) }
     val previewView = remember(context) { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
     val executor = remember { Executors.newSingleThreadExecutor() }
-    val qrOptions = remember { BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build() }
-    val scanner: BarcodeScanner = remember { BarcodeScanning.getClient(qrOptions) }
-    val yaLeido = remember { AtomicBoolean(false) }
+    val scanner = remember { QrCodeDecoder() }
+    val qrGate = remember { QrDetectionGate() }
     var provider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
 
     LaunchedEffect(cameraProviderFuture) {
         provider = try {
             withContext(Dispatchers.IO) { cameraProviderFuture.get() }
         } catch (_: Exception) {
+            latestEstado("CameraX no pudo inicializar la cámara.")
             null
         }
     }
@@ -159,15 +161,15 @@ private fun CameraQrPreview(alCodigo: (String) -> Unit) {
                 .build()
             analysis.setAnalyzer(executor) { imageProxy ->
                 val mediaImage = imageProxy.image
-                if (mediaImage == null || yaLeido.get()) {
+                if (mediaImage == null || qrGate.isCompleted()) {
                     imageProxy.close()
                 } else {
-                    val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
                     try {
+                        val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
                         scanner.process(image)
                             .addOnSuccessListener { codigos ->
                                 val valor = codigos.firstOrNull()?.rawValue
-                                if (!valor.isNullOrBlank() && yaLeido.compareAndSet(false, true)) latestAlCodigo(valor)
+                                qrGate.accept(valor)?.let(latestAlCodigo)
                             }
                             .addOnCompleteListener { imageProxy.close() }
                     } catch (_: Exception) {
@@ -178,7 +180,7 @@ private fun CameraQrPreview(alCodigo: (String) -> Unit) {
             cameraProvider.unbindAll()
             cameraProvider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
         } catch (_: Exception) {
-            // Si una cámara no está disponible, la entrada manual sigue permitiendo probar el flujo.
+            latestEstado("No se pudo enlazar la cámara. Revisa permisos y prueba el ingreso manual.")
         }
     }
     DisposableEffect(provider, scanner, executor) {
@@ -249,4 +251,8 @@ private fun SelfieTuristicaContenido(
 
 @Preview(showBackground = true, name = "10 · Selfie turística")
 @Composable private fun SelfiePreview() = BarsTheme { Surface { SelfieTuristicaScreen(AppViewModel.puntosDeMuestra.first(), {}, {}) } }
+
+
+
+
 
