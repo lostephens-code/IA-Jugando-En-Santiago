@@ -54,3 +54,7 @@ Los colores de marca se cambian en `ui/theme/Color.kt`. Las pantallas son compos
 La aplicación queda operativa sin una cuenta de nube: precarga puntos y cápsulas de muestra y guarda el avance en SQLite. Las coordenadas son aproximadas y el mapa se dibuja de forma local; el PDF no incluye endpoint ni clave de mapas. Los enlaces de video se abren dentro de la pantalla cuando el proveedor lo permite y también se ofrece abrirlos en el navegador.
 
 La bandeja e historial de notificaciones funcionan localmente. Las notificaciones push remotas para nuevos videos o puntos cercanos requieren un proyecto de mensajería/backend que no venía con el caso. Las cuentas fijas y contraseñas son exclusivamente para demostración; un despliegue real debe usar autenticación y administración seguras en servidor.
+
+## Firma de APK
+
+‎El archivo.jks está en la carpeta "almacen de claves", llamado "almacen"; la key tiene el alias "jugando" y contraseña "duoc1234", nombre y apellido "Autumn Arcos", unidad organizacional "Informática y Telecomunicaciones", organización "Duoc UC", ciudad "Santiago", estado o provincia "Región Metropolitana", y código de país "CL"; el APK quedó en la carpeta "app\release", llamado "app-release.apk"
