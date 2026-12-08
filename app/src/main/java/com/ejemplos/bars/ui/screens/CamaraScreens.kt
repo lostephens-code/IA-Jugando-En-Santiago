@@ -142,6 +142,7 @@ private fun CameraQrPreview(alCodigo: (String) -> Unit, alEstado: (String) -> Un
     val scanner = remember { QrCodeDecoder() }
     val qrGate = remember { QrDetectionGate() }
     var provider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    val currentProvider = rememberUpdatedState(provider)
 
     LaunchedEffect(cameraProviderFuture) {
         provider = try {
@@ -183,9 +184,9 @@ private fun CameraQrPreview(alCodigo: (String) -> Unit, alEstado: (String) -> Un
             latestEstado("No se pudo enlazar la cámara. Revisa permisos y prueba el ingreso manual.")
         }
     }
-    DisposableEffect(provider, scanner, executor) {
+    DisposableEffect(scanner, executor) {
         onDispose {
-            provider?.unbindAll()
+            currentProvider.value?.unbindAll()
             scanner.close()
             executor.shutdown()
         }

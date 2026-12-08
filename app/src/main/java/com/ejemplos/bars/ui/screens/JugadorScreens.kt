@@ -49,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -182,11 +183,14 @@ fun MapaScreen(
     var consulta by rememberSaveable { mutableStateOf("") }
     var estadoGps by remember { mutableStateOf("Usa el botón para centrar el mapa con el GPS del teléfono.") }
     var webMap by remember { mutableStateOf<WebView?>(null) }
+    var mapaListo by remember { mutableStateOf(false) }
+    var ultimaUbicacion by remember { mutableStateOf<Location?>(null) }
     var activeListener by remember { mutableStateOf<LocationListener?>(null) }
     val context = LocalContext.current
     val preview = LocalInspectionMode.current
     val pointLookup by rememberUpdatedState(puntos.associateBy { it.id })
     val latestSelect by rememberUpdatedState(alSeleccionar)
+    val latestLocation by rememberUpdatedState(ultimaUbicacion)
     val bridge = remember {
         MapSelectionBridge { id ->
             android.os.Handler(Looper.getMainLooper()).post {
@@ -220,7 +224,10 @@ fun MapaScreen(
             activeListener?.let { listener ->
                 (context.getSystemService(Context.LOCATION_SERVICE) as LocationManager).removeUpdates(listener)
             }
-            activeListener = context.mostrarUbicacionEnMapa(webMap) { estadoGps = it }
+            activeListener = context.mostrarUbicacionEnMapa(
+                onStatus = { estadoGps = it },
+                onLocation = { ultimaUbicacion = it },
+            )
         } else {
             estadoGps = "El permiso de ubicación es necesario para mostrar tu posición."
         }
@@ -234,6 +241,16 @@ fun MapaScreen(
                 runCatching { (context.getSystemService(Context.LOCATION_SERVICE) as LocationManager).removeUpdates(listener) }
             }
             latestWebMap.value?.let { map -> map.stopLoading(); map.destroy() }
+        }
+    }
+
+    // Keep a fix that arrives before Leaflet finishes loading; the location
+    // marker can only be drawn after the local map page defines setUserLocation.
+    LaunchedEffect(mapaListo, ultimaUbicacion, webMap) {
+        val location = latestLocation
+        val map = webMap
+        if (mapaListo && location != null && map != null) {
+            map.evaluateJavascript("setUserLocation(${location.latitude},${location.longitude})", null)
         }
     }
 
@@ -264,6 +281,7 @@ fun MapaScreen(
                             override fun onPageFinished(view: WebView, url: String) {
                                 val latest = view.tag as? String ?: "[]"
                                 view.evaluateJavascript("renderPoints(" + latest + ")", null)
+                                mapaListo = true
                             }
                         }
                         addJavascriptInterface(bridge, "AndroidMap")
@@ -288,8 +306,15 @@ fun MapaScreen(
                 val granted = permissions.any {
                     ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
                 }
-                if (granted) activeListener = context.mostrarUbicacionEnMapa(webMap) { estadoGps = it }
-                else permissionLauncher.launch(permissions)
+                if (granted) {
+                    activeListener?.let { listener ->
+                        runCatching { (context.getSystemService(Context.LOCATION_SERVICE) as LocationManager).removeUpdates(listener) }
+                    }
+                    activeListener = context.mostrarUbicacionEnMapa(
+                        onStatus = { estadoGps = it },
+                        onLocation = { ultimaUbicacion = it },
+                    )
+                } else permissionLauncher.launch(permissions)
             },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             enabled = !preview,
@@ -315,25 +340,31 @@ private class MapSelectionBridge(private val onSelect: (String) -> Unit) {
 }
 
 /** Requests a location fix and centers the WebView map when it arrives. */
-private fun Context.mostrarUbicacionEnMapa(webMap: WebView?, onStatus: (String) -> Unit): LocationListener? {
+private fun Context.mostrarUbicacionEnMapa(
+    onStatus: (String) -> Unit,
+    onLocation: (Location) -> Unit,
+): LocationListener? {
     val manager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
-    val provider = when {
-        manager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
-        manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
-        else -> {
-            onStatus("Activa la ubicación del teléfono e inténtalo de nuevo.")
-            return null
-        }
+    val fineGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    val coarseGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    val providers = buildList {
+        if (fineGranted && manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) add(LocationManager.GPS_PROVIDER)
+        if ((fineGranted || coarseGranted) && manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) add(LocationManager.NETWORK_PROVIDER)
+    }
+    if (providers.isEmpty()) {
+        onStatus("Activa la ubicación del teléfono e inténtalo de nuevo.")
+        return null
     }
     try {
-        val cached = manager.getLastKnownLocation(provider)
-        if (cached != null) {
-            webMap?.evaluateJavascript("setUserLocation(" + cached.latitude + "," + cached.longitude + ")", null)
-            onStatus("Tu ubicación actual en el mapa.")
-        } else onStatus("Buscando señal GPS…")
+        // A recent network fix is commonly available indoors while GPS warms up.
+        val cached = providers.mapNotNull { provider ->
+            runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
+        }.maxByOrNull { it.time }
+        if (cached != null) onLocation(cached)
+        onStatus(if (cached == null) "Buscando ubicación por GPS o red…" else "Ubicación encontrada; buscando una posición más precisa…")
         val listener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
-                webMap?.evaluateJavascript("setUserLocation(" + location.latitude + "," + location.longitude + ")", null)
+                onLocation(location)
                 onStatus("Ubicación GPS actualizada.")
                 runCatching { manager.removeUpdates(this) }
             }
@@ -342,7 +373,19 @@ private fun Context.mostrarUbicacionEnMapa(webMap: WebView?, onStatus: (String) 
             override fun onProviderEnabled(provider: String) = Unit
             override fun onProviderDisabled(provider: String) { onStatus("La ubicación fue desactivada.") }
         }
-        manager.requestLocationUpdates(provider, 1_000L, 0f, listener, Looper.getMainLooper())
+        var requested = false
+        providers.forEach { provider ->
+            try {
+                manager.requestLocationUpdates(provider, 1_000L, 0f, listener, Looper.getMainLooper())
+                requested = true
+            } catch (_: IllegalArgumentException) {
+                // A provider can appear enabled without being implemented by the device.
+            }
+        }
+        if (!requested && cached == null) {
+            onStatus("No hay un proveedor de ubicación disponible en el teléfono.")
+            return null
+        }
         return listener
     } catch (_: SecurityException) {
         onStatus("Android no concedió permiso de ubicación.")
